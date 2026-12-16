@@ -47,9 +47,11 @@ const my_routes = [
     }),
   },
   {
+    // 上游已移除旧多开壳 public/game/multi-game.html，
+    // 多窗口统一由「在线游戏」承载，这里保留旧地址做重定向。
     path: "/multi-game",
     name: "GameMultiPlayer",
-    component: () => import("@/views/GameMultiPlayer.vue"),
+    redirect: "/admin/Link-Games",
     meta: {
       title: "批量游戏",
       requiresToken: true,

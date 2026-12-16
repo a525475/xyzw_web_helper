@@ -770,7 +770,6 @@ import {
   getRoleBinFileName,
 } from "@/utils/binFile";
 import { restoreFullBackup, validateBackup } from "@/utils/fullBackup";
-import { prepareMultiGameLaunch } from "@/utils/gameLauncher";
 import {
   pruneTokenSelection,
   selectAllTokenIds,
@@ -1968,28 +1967,15 @@ function convertBinToLx(buf) {
 async function openSelectedGames() {
   if (selectedMultiGameTokens.value.length === 0 || isOpeningMultiGame.value)
     return;
-  const tokensToOpen = [...selectedMultiGameTokens.value];
   isOpeningMultiGame.value = true;
   try {
-    const { launch, failures } = await prepareMultiGameLaunch({
-      tokens: tokensToOpen,
-      getArrayBuffer,
-      localStorage: window.localStorage,
-      sessionStorage: window.sessionStorage,
-    });
-
-    if (launch.sessions.length === 0) {
-      message.error("所选账号均准备失败，请检查 BIN 数据后重试");
-      return;
-    }
-    if (failures.length > 0) {
-      const failedNames = failures.map((failure) => failure.name).join("、");
-      message.warning(`已跳过 ${failures.length} 个账号：${failedNames}`);
-    }
-    await router.push("/multi-game");
+    // 上游已删除旧多开壳，多窗口改由「在线游戏」承载。
+    // 这里不再预生成旧壳的启动数据，直接把选中的账号带到在线游戏页。
+    await router.push("/admin/Link-Games");
+    message.info("已切换到「在线游戏」，勾选账号后点「批量打开」即可");
   } catch (error) {
     console.error("Batch game launch failed:", error);
-    message.error("批量进入游戏失败，请重试");
+    message.error("进入在线游戏失败，请重试");
   } finally {
     isOpeningMultiGame.value = false;
   }
