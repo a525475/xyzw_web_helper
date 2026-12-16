@@ -349,6 +349,7 @@ test("assistant transport cannot open or reconnect while an online game owns the
   const exported = await loadModule(
     new URL("../src/utils/xyzwWebSocket.js", import.meta.url),
     {
+      "./bgTicker.js": { onBgTick() {} },
       "@/stores/cache": { $CacheManager: { getCache: () => ({}) } },
       "./bonProtocol.js": { g_utils: {} },
       "./helperTaskRunner.js": { sleep: async () => {} },

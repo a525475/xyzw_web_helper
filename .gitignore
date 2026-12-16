@@ -135,3 +135,16 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+# ===== render-backend 运行时日志 =====
+# 前端埋点与后端日志按天写入，内含浏览器 UA / 页面路径，不入库
+render-backend/logs/
+
+# Windows 保留名文件（bash 里误写 >nul 重定向会生成）
+nul
+
+# 同步码临时存储（运行时生成，含加密后的 token）
+render-backend/data/
+
+# 运行时数据：登录白名单与登录记录（每次登录都会变），不进版本库
+render-backend/whitelist.json
+render-backend/whitelist.json.bak-*

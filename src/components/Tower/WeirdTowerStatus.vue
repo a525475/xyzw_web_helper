@@ -14,6 +14,19 @@
         <img src="/icons/xiaoyugan.png" alt="小鱼干" class="energy-icon" />
         <span class="energy-count">{{ towerEnergy }}</span>
         <button
+          class="refresh-tower-button"
+          :class="{ spinning: isRefreshing }"
+          :disabled="isRefreshing"
+          title="刷新怪异塔信息"
+          @click="refreshTowerInfo"
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+            <path
+              d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+            />
+          </svg>
+        </button>
+        <button
           class="buy-energy-button"
           :class="{
             disabled: isBuying || isClimbing || isUsingItems || isMerging,
@@ -224,6 +237,8 @@ const message = useMessage();
 
 // 响应式数据
 const isClimbing = ref(false);
+/** 手动刷新怪异塔信息中（防重复点击 + 转圈动画） */
+const isRefreshing = ref(false);
 const isUsingItems = ref(false);
 const isMerging = ref(false);
 const isBuying = ref(false); // 购买小鱼干状态
@@ -399,7 +414,13 @@ const getCurrentActivityWeek = computed(() => {
 });
 
 const isWeirdTowerActivityOpen = computed(() => {
-  return getCurrentActivityWeek.value === "黑市周";
+  if (getCurrentActivityWeek.value !== "黑市周") return false;
+  // 怪异塔比常规周期提前 30 分钟结束：黑市周的周五 11:30 关闭（其余活动仍按 12:00）
+  const now = new Date();
+  if (now.getDay() === 5) {
+    return now.getHours() * 60 + now.getMinutes() < 11 * 60 + 30;
+  }
+  return true;
 });
 
 // 方法
@@ -844,6 +865,17 @@ const startTowerClimb = async () => {
   isClimbing.value = false;
 };
 
+/** 手动刷新：拉一次 tower_getinfo，不影响正在进行的爬塔/合成 */
+const refreshTowerInfo = async () => {
+  if (isRefreshing.value) return;
+  isRefreshing.value = true;
+  try {
+    await getTowerInfo();
+  } finally {
+    isRefreshing.value = false;
+  }
+};
+
 const getTowerInfo = async () => {
   if (!tokenStore.selectedToken) {
     return;
@@ -1023,6 +1055,45 @@ onMounted(() => {
 }
 
 /* ==================== 购买小鱼干按钮 ==================== */
+.refresh-tower-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-left: 6px;
+  color: #86909c;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
+  flex-shrink: 0;
+}
+
+.refresh-tower-button:hover:not(:disabled) {
+  color: #18a058;
+  background: rgba(24, 160, 88, 0.1);
+}
+
+.refresh-tower-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.refresh-tower-button.spinning svg {
+  animation: tower-refresh-spin 0.8s linear infinite;
+}
+
+@keyframes tower-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .buy-energy-button {
   padding: 2px 10px;
   margin-left: 4px;
@@ -1272,6 +1343,10 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* 父级 card-content 是 align-items:center，行会被压缩成内容宽度，
+     space-between 失效（层数和「当前层数」挤在一起），这里撑满并留间距 */
+  flex: 1;
+  gap: 8px;
 
   .label {
     font-size: var(--font-size-sm);
@@ -1376,6 +1451,22 @@ onMounted(() => {
 
   .energy-display {
     align-self: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .card-header {
+    margin-bottom: 10px;
+  }
+
+  .card-content {
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+
+  .energy-display {
+    align-self: stretch;
+    justify-content: center;
   }
 }
 </style>

@@ -53,6 +53,9 @@
     <!-- 挂机状态（提取组件） -->
     <HangUpStatusCard v-show="activeSection === 'daily'" />
 
+    <!-- 商店商品（只读，第一阶段先看数据） -->
+    <ShopGoodsCard v-show="activeSection === 'daily'" class="shop-goods-span" />
+
     <!-- 无限阵容助手（提取组件） -->
     <Unlimitedlineup v-show="activeSection === 'tools'" />
 
@@ -385,6 +388,7 @@ import MonthlyTasksCard from "./cards/MonthlyTasksCard.vue";
 import RecruitHelperCard from "./cards/RecruitHelperCard.vue";
 import RefineHelperCard from "./cards/RefineHelperCard.vue";
 import ServerRankList from "./cards/ServerRankListPageCard.vue";
+import ShopGoodsCard from "./cards/ShopGoodsCard.vue";
 import SkinChallengeCard from "./cards/SkinChallengeCard.vue";
 import StarUpgradeCard from "./cards/StarUpgradeCard.vue";
 import StudyChallengeCard from "./cards/StudyChallengeCard.vue";
@@ -642,6 +646,17 @@ onUnmounted(() => {
   gap: var(--spacing-lg);
   padding: var(--spacing-lg);
 
+  // 商店商品表格列多，需要整行宽度
+  .shop-goods-span {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 900px) {
+    .shop-goods-span {
+      grid-column: auto;
+    }
+  }
+
   // 在大屏幕上限制最大列数以确保卡片有足够宽度
   @media (min-width: 1400px) {
     grid-template-columns: repeat(3, 1fr);
@@ -879,12 +894,21 @@ onUnmounted(() => {
 // 响应式设计
 @media (max-width: 768px) {
   .game-status-container {
-    grid-template-columns: 1fr;
+    /* 1fr 的 auto 下限会被内容的最小宽度顶开（身份牌 494px），
+       导致窄屏整页横向溢出，这里必须用 minmax(0, 1fr) */
+    grid-template-columns: minmax(0, 1fr);
     padding: var(--spacing-sm);
+  }
+
+  /* 栅格子项也不许被内容撑宽 */
+  .game-status-container > * {
+    min-width: 0;
   }
 
   .status-card {
     padding: var(--spacing-md);
+    min-width: 0;
+    overflow-x: hidden;
   }
 
   .card-header {
@@ -899,6 +923,35 @@ onUnmounted(() => {
     .status-badge {
       margin-left: auto;
     }
+  }
+}
+
+/* ===== 窄屏（<520px）：10 个页签放不下，压紧并允许滑动 ===== */
+@media (max-width: 520px) {
+  .section-tabs {
+    margin: 0 4px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .section-tabs :deep(.n-tabs-tab) {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  .section-tabs :deep(.n-tabs-tab-pad) {
+    width: 8px;
+  }
+
+  /* naive 的左右滚动按钮在触屏上没用，占位反而挤压标签 */
+  .section-tabs :deep(.n-tabs-nav-scroll-button) {
+    display: none;
   }
 }
 </style>

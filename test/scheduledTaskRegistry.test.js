@@ -23,7 +23,21 @@ const declaration = ast.statements.find(
 const functions = Object.fromEntries(
   availableTasks.map(({ value }) => [value, () => value]),
 );
-const context = vm.createContext({ ...functions });
+// getScheduledTask 的组合分支会引用常量表未列出的辅助函数（如 batchActivityDrawAll），
+// 这些函数在组件内真实存在。这里按 AST 找出被引用的标识符，只给缺失的那些补空桩，
+// 保持“未知任务 id 必须返回 undefined”的原语义。
+const referenced = new Set();
+(function walk(node) {
+  if (ts.isIdentifier(node)) referenced.add(node.text);
+  ts.forEachChild(node, walk);
+})(declaration);
+const stubs = Object.fromEntries(
+  [...referenced]
+    // 内置对象（Object/Array/Promise…）不能补桩，否则会把真实实现顶掉
+    .filter((name) => !(name in functions) && !(name in globalThis))
+    .map((name) => [name, () => undefined]),
+);
+const context = vm.createContext({ ...stubs, ...functions });
 vm.runInContext(declaration.getText(ast), context);
 
 test("every configured scheduled task resolves to its existing implementation", () => {

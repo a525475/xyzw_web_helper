@@ -19,8 +19,11 @@ export async function loadModule(url, dependencies = {}, globals = {}) {
     fileName: url.pathname,
   });
   const exports = {};
+  // vm 里没有模块语义，源码中的 import.meta（如 import.meta.env?.DEV 调试埋点）
+  // 会直接报 “Cannot use 'import.meta' outside a module”，这里替换成空对象兜底。
+  const executable = outputText.replace(/import\.meta/g, "({ env: {} })");
   vm.runInNewContext(
-    outputText,
+    executable,
     {
       exports,
       require(name) {

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import * as autoRoutes from "vue-router/auto-routes";
+import { useAuthStore } from "@/stores/auth";
 import { useTokenStore } from "@/stores/tokenStore";
 import { isNowInLegionWarTime } from "@/utils/clubBattleUtils";
 
@@ -47,11 +48,15 @@ const my_routes = [
     }),
   },
   {
-    // 上游已移除旧多开壳 public/game/multi-game.html，
-    // 多窗口统一由「在线游戏」承载，这里保留旧地址做重定向。
+    // 旧多开壳 public/game/multi-game.html 已随游戏壳升级移除，
+    // 旧地址改为承载 webgame-alt 多开工作台，保证老入口继续可用。
     path: "/multi-game",
     name: "GameMultiPlayer",
-    redirect: "/admin/Link-Games",
+    component: () => import("@/views/GameShell.vue"),
+    props: {
+      src: "/webgame-alt/multi.html",
+      label: "多开工作台",
+    },
     meta: {
       title: "批量游戏",
       requiresToken: true,
@@ -62,6 +67,15 @@ const my_routes = [
     path: "/admin",
     component: () => import("@/layout/DefaultLayout.vue"),
     children: [
+      {
+        path: "users",
+        name: "UserManage",
+        component: () => import("@/views/admin/UserManage.vue"),
+        meta: {
+          title: "用户管理",
+          requiresToken: false,
+        },
+      },
       {
         path: "dashboard",
         name: "Dashboard",
@@ -86,6 +100,16 @@ const my_routes = [
         component: () => import("@/components/Test/MessageTester.vue"),
         meta: {
           title: "消息测试",
+          requiresToken: true,
+        },
+      },
+      {
+        // 临时实验台：验证十殿组队协议（matchteam_create/join/memberprepare）
+        path: "nightmare-lab",
+        name: "NightmareTeamLab",
+        component: () => import("@/views/NightmareTeamLab.vue"),
+        meta: {
+          title: "十殿组队实验台",
           requiresToken: true,
         },
       },
@@ -150,6 +174,38 @@ const my_routes = [
         component: () => import("@/views/Link-Games.vue"),
         meta: { title: "在线游戏", requiresToken: false, linkGames: true },
       },
+      {
+        path: "game-cocos",
+        name: "GameCocos",
+        meta: { title: "在线游戏（Cocos）" },
+        component: () => import("@/views/GameShell.vue"),
+        props: {
+          src: "/webgame/index.html",
+          label: "在线游戏（Cocos 官方启动器）",
+        },
+      },
+      {
+        path: "star-team-lab",
+        name: "StarTeamLab",
+        meta: { title: "星级组队实验台" },
+        component: () => import("@/views/StarTeamLab.vue"),
+      },
+      {
+        path: "payload-test",
+        name: "PayloadBattleTest",
+        meta: { title: "蟠桃战场测试" },
+        component: () => import("@/views/PayloadBattleTest.vue"),
+      },
+      {
+        path: "game-custom",
+        name: "GameCustom",
+        meta: { title: "在线游戏（自建）" },
+        component: () => import("@/views/GameShell.vue"),
+        props: {
+          src: "/webgame-alt/multi.html",
+          label: "在线游戏（自建 · 多开工作台）",
+        },
+      },
       // 增加自动路由引用
       ...generatedRoutes,
     ],
@@ -163,10 +219,15 @@ const my_routes = [
       requiresToken: true,
     },
   },
-  // 兼容旧路由，重定向到新的token管理页面
   {
     path: "/login",
-    redirect: "/tokens",
+    name: "Login",
+    component: () => import("@/views/Login.vue"),
+    meta: {
+      title: "登录",
+      requiresToken: false,
+      requiresAuth: false,
+    },
   },
   {
     path: "/register",
@@ -204,13 +265,45 @@ const router = createRouter({
 autoRoutes.handleHotUpdate?.(router);
 
 // 导航守卫
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const tokenStore = useTokenStore();
+  const authStore = useAuthStore();
 
   // 设置页面标题
   document.title = to.meta.title
     ? `${to.meta.title} - XYZW 游戏管理系统`
     : "XYZW 游戏管理系统";
+
+  // 先确认这套部署有没有后端：静态托管（没有 /auth/*）时账户体系不成立，跳过登录
+  await authStore.ensureReady();
+  const authDisabled = authStore.authDisabled;
+
+  // 登录页：已登录直接进后台，未登录放行；没有后端时登录页无意义，直接进 Token 页
+  if (to.path === "/login" || to.meta.requiresAuth === false) {
+    if (authDisabled) {
+      next("/tokens");
+      return;
+    }
+    if (to.path === "/login" && authStore.isAuthenticated) {
+      next("/admin/dashboard");
+      return;
+    }
+    next();
+    return;
+  }
+
+  // 其余页面一律要求登录（白名单用户）
+  if (!authStore.isAuthenticated) {
+    next({ path: "/login", query: { redirect: to.fullPath } });
+    return;
+  }
+
+  // 后台推关只给管理员（菜单已隐藏，这里拦住直接输网址的情况）
+  if (to.name === "PushingLevels" && !authStore.isAdmin) {
+    next("/admin/dashboard");
+    return;
+  }
+
   if (to.name === "LegionWar" && !isNowInLegionWarTime()) {
     next("/admin/dashboard");
     return;

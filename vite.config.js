@@ -8,6 +8,24 @@ import { defineConfig } from "vite";
 import { handleGameResource } from "./worker.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/**
+ * 读取 render-backend/.env 里的 API_KEY。
+ * 代理头必须和后端密钥一致，之前写死成 "xyzw-local-dev"、后端是
+ * "xyzw-local-dev-key"，所有 /api/pushing 请求都被 401 拒绝。
+ */
+function readBackendApiKey() {
+  try {
+    const envPath = path.resolve(__dirname, "render-backend/.env");
+    const raw = fs.readFileSync(envPath, "utf8");
+    const match = raw.match(/^[ \t]*API_KEY[ \t]*=[ \t]*(\S+)/m);
+    if (match) return match[1];
+  } catch {
+    // 没有 .env（比如首次 clone）就退回本地默认值
+  }
+  return "xyzw-local-dev-key";
+}
+
+const backendApiKey = readBackendApiKey();
 
 async function safeImport(moduleName, humanName) {
   try {
@@ -176,6 +194,23 @@ export default defineConfig(async () => {
     },
   ].filter(Boolean);
 
+  // public/webgame/ 是 pages.dev 那个 H5 客户端的本地镜像：
+  // 目录访问（/webgame/）会被 SPA fallback 抢走，这里显式指到自己的 index.html
+  plugins.push({
+    name: "serve-webgame-index",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url === "/webgame" || req.url === "/webgame/") {
+          req.url = "/webgame/index.html";
+        }
+        if (req.url === "/webgame-alt" || req.url === "/webgame-alt/") {
+          req.url = "/webgame-alt/index.html";
+        }
+        next();
+      });
+    },
+  });
+
   return {
     plugins,
     resolve: {
@@ -188,6 +223,29 @@ export default defineConfig(async () => {
       open: true,
       host: true,
       proxy: {
+        // 跨端同步码：转发到本地 render-backend（只要求登录，不需要 api-key）
+        "/api/sync": {
+          target: "http://127.0.0.1:3001",
+          changeOrigin: true,
+        },
+        // 登录 / 白名单管理：转发到本地 render-backend
+        "/auth": {
+          target: "http://127.0.0.1:3001",
+          changeOrigin: true,
+        },
+        // 后台推关：转发到本地 render-backend，x-api-key 自动取 render-backend/.env 的 API_KEY
+        "/api/pushing": {
+          target: "http://127.0.0.1:3001",
+          changeOrigin: true,
+          headers: {
+            "x-api-key": backendApiKey,
+          },
+        },
+        // 前端埋点日志：转发到本地 render-backend（默认 3001），由后端写入 logs/
+        "/frontend-log": {
+          target: "http://127.0.0.1:3001",
+          changeOrigin: true,
+        },
         // 手机号验证码接口需要以 ucenter-app-server Host 路由。
         "/api/hortor-ucenter": {
           target: "https://comb-platform.hortorgames.com",
