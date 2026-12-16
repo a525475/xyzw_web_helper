@@ -16,6 +16,16 @@
           ></NSwitch
           ><span>静音</span></label
         >
+        <NButton
+          :disabled="!openableIds.length || opening"
+          :loading="opening"
+          type="primary"
+          @click="openMany"
+          >批量打开{{ openableIds.length ? `(${openableIds.length})` : "" }}</NButton
+        >
+        <NButton :disabled="!runningIds.length" @click="stopMany"
+          >批量停止{{ runningIds.length ? `(${runningIds.length})` : "" }}</NButton
+        >
         <NButton @click="showDefaults = true">窗口设置</NButton>
         <NButton :disabled="!launcher.activeCount" @click="launcher.stopAll"
           >全部停止</NButton
@@ -33,8 +43,17 @@
       <aside class="account-list">
         <div class="account-heading">
           <strong>账号 · {{ accounts.length }}</strong
-          ><NButton text type="primary" @click="router.push('/tokens')"
-            >管理 Tokens</NButton
+          ><NSpace :size="6"
+            ><NButton text size="tiny" @click="selectAllVisible">全选</NButton
+            ><NButton
+              text
+              size="tiny"
+              :disabled="!selectedIds.length"
+              @click="selectedIds = []"
+              >清空</NButton
+            ><NButton text type="primary" @click="router.push('/tokens')"
+              >管理 Tokens</NButton
+            ></NSpace
           >
         </div>
         <NInput
@@ -57,6 +76,11 @@
             class="account-row"
           >
             <div class="account-name">
+              <NCheckbox
+                :checked="selectedIds.includes(token.id)"
+                :disabled="!!running(token.id)"
+                @update:checked="toggleSelect(token.id)"
+              />
               <span
                 class="account-dot"
                 :class="{ running: running(token.id) }"
@@ -295,6 +319,7 @@
 import {
   NAlert,
   NButton,
+  NCheckbox,
   NEmpty,
   NInput,
   NInputNumber,
@@ -370,6 +395,55 @@ const toggle = (tokenId) =>
   running(tokenId)
     ? launcher.stop(running(tokenId).id)
     : launcher.start(tokenId);
+
+// 批量操作：勾选账号后一键开/关，逐个串行避免占用记录并发覆盖。
+const selectedIds = ref([]);
+const opening = ref(false);
+const openableIds = computed(() =>
+  selectedIds.value.filter((id) => !running(id)),
+);
+const runningIds = computed(() =>
+  launcher.windows
+    .map((win) => win.tokenId)
+    .filter((tokenId) => selectedIds.value.includes(tokenId)),
+);
+function toggleSelect(tokenId) {
+  selectedIds.value = selectedIds.value.includes(tokenId)
+    ? selectedIds.value.filter((id) => id !== tokenId)
+    : [...selectedIds.value, tokenId];
+}
+function selectAllVisible() {
+  selectedIds.value = filteredAccounts.value
+    .filter((token) => !running(token.id))
+    .map((token) => token.id);
+}
+async function openMany() {
+  if (opening.value) return;
+  opening.value = true;
+  const failures = [];
+  try {
+    for (const tokenId of [...openableIds.value]) {
+      if (!selectedIds.value.includes(tokenId)) continue;
+      await launcher.start(tokenId);
+      if (!running(tokenId)) {
+        const token = accounts.value.find((item) => item.id === tokenId);
+        failures.push(`${token?.name || tokenId}：${launcher.notice || "未能打开"}`);
+      }
+    }
+  } finally {
+    opening.value = false;
+  }
+  // start() 每次都会清空提示，批量结束后把失败原因汇总成一条。
+  launcher.notice = failures.length
+    ? `批量打开完成，${failures.length} 个账号未成功——${failures.slice(0, 3).join("；")}${failures.length > 3 ? "；…" : ""}`
+    : "";
+}
+function stopMany() {
+  for (const tokenId of [...runningIds.value]) {
+    const win = running(tokenId);
+    if (win) launcher.stop(win.id);
+  }
+}
 
 function attachPanel(id, element) {
   if (element) panels.set(id, element);

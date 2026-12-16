@@ -25,8 +25,14 @@ export function parseGameToken(record) {
     if (typeof input !== "string") return input;
     const text = input.replace(/^data:.*base64,/, "").trim();
     try { return JSON.parse(text); } catch {}
-    try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text), c => c.charCodeAt(0)))); } catch {}
-    if (/^[\w+/=:.\-]{10,8192}$/.test(text)) return { roleToken: text };
+    // 兼容 URL-safe Base64（- _ 代替 + /，且可能省略 padding）
+    const base64 = text.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
+    try {
+      const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(padded), c => c.charCodeAt(0))));
+    } catch {}
+    // 直接以凭据字符串导入的账号：真实 roleToken 远长于此，过短的串判为损坏数据
+    if (/^[\w+/=:.\-]{20,8192}$/.test(text)) return { roleToken: text };
     throw new Error("Token 格式不完整，请在 Tokens 页面刷新该账号");
   };
   let value = decode(record.token);

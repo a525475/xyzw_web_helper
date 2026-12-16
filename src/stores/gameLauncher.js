@@ -161,6 +161,7 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
         fps: 0,
         mounted: false,
         cancelled: false,
+        leaseReleased: false,
       });
       windows.value.push(win);
       revealWindow(win);
@@ -225,6 +226,11 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
       );
       if (account.identity !== win.identity)
         throw new Error("账号角色已变化，请关闭窗口后重新进入");
+      if (win.leaseReleased) {
+        // 上一次加载失败已交还占用，重登前重新申请。
+        await acquireGameToken(win.tokenId, win.leaseOwner, win.identity);
+        win.leaseReleased = false;
+      }
       if (!refreshGameToken(win.tokenId, win.leaseOwner))
         throw new Error("账号占用已失效，请关闭窗口后重新进入");
       if (win.cancelled) return;
@@ -395,6 +401,12 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
         clearTimeout(startupTimers.get(win.id));
         startupTimers.delete(win.id);
       }
+      // 游戏已确定加载/登录失败时立即交还账号占用，
+      // 避免一个打不开的窗口把批量任务（助手连接）长时间锁死。
+      if (win.status === "error" && !win.leaseReleased) {
+        win.leaseReleased = true;
+        releaseGameToken(win.tokenId, win.leaseOwner);
+      }
     }
     if (m.type === "role" && m.name) win.name = String(m.name).slice(0, 100);
     if (m.type === "restart") restart(win.id);
@@ -406,6 +418,7 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
 
   function heartbeat() {
     for (const win of [...windows.value]) {
+      if (win.leaseReleased) continue;
       if (win.mounted && !refreshGameToken(win.tokenId, win.leaseOwner)) {
         notice.value = `${win.name}：账号占用已失效，请重新进入`;
         stop(win.id);
@@ -420,6 +433,7 @@ export const useGameLauncherStore = defineStore("gameLauncher", () => {
     gameReservations,
     () => {
       for (const win of [...windows.value]) {
+        if (win.leaseReleased) continue;
         const lease = gameReservations.value[win.tokenId];
         if (win.mounted && (!lease || lease.owner !== win.leaseOwner)) {
           notice.value = `${win.name}：账号占用已变化，请重新进入`;

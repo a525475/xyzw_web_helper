@@ -3099,6 +3099,7 @@ import {
 } from "@/utils/batch/blackMarketConfig";
 import { DailyTaskRunner } from "@/utils/dailyTaskRunner";
 import { goldItemsConfig, merchantConfig } from "@/utils/dreamConstants";
+import { isGameTokenRunning } from "@/utils/gameReservations";
 
 import { isSameGameValue } from "@/utils/gameValue.js";
 
@@ -5988,6 +5989,14 @@ const ensureConnection = async (
   const latestToken = tokens.value.find((t) => t.id === tokenId);
   if (!latestToken) {
     throw new Error(`Token not found: ${tokenId}`);
+  }
+
+  // 在线游戏占用该账号时，助手连接会被挂起，最终只能以“连接超时”收场。
+  // 这里直接给出可操作的失败原因，避免用户以为是网络问题白白重试。
+  if (typeof isGameTokenRunning === "function" && isGameTokenRunning(tokenId)) {
+    throw new Error(
+      `「${latestToken.name || tokenId}」正在“在线游戏”中使用，请先在在线游戏页关闭该窗口`,
+    );
   }
 
   const status = tokenStore.getWebSocketStatus(tokenId);
